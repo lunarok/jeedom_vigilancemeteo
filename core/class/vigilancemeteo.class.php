@@ -20,6 +20,49 @@ require_once __DIR__ . '/../../../../core/php/core.inc.php';
 class vigilancemeteo extends eqLogic {
   const LEVEL = array('vert', 'vert', 'jaune', 'orange', 'rouge');
 
+  // Départements métropolitains, pour retrouver les zones du flux MeteoAlarm
+  const DEPARTEMENTS = array(
+    '01' => 'Ain', '02' => 'Aisne', '03' => 'Allier', '04' => 'Alpes-de-Haute-Provence',
+    '05' => 'Hautes-Alpes', '06' => 'Alpes-Maritimes', '07' => 'Ardèche', '08' => 'Ardennes',
+    '09' => 'Ariège', '10' => 'Aube', '11' => 'Aude', '12' => 'Aveyron', '13' => 'Bouches-du-Rhône',
+    '14' => 'Calvados', '15' => 'Cantal', '16' => 'Charente', '17' => 'Charente-Maritime', '18' => 'Cher',
+    '19' => 'Corrèze', '21' => 'Côte-d\'Or', '22' => 'Côtes-d\'Armor', '23' => 'Creuse', '24' => 'Dordogne',
+    '25' => 'Doubs', '26' => 'Drôme', '27' => 'Eure', '28' => 'Eure-et-Loir', '29' => 'Finistère',
+    '2A' => 'Corse-du-Sud', '2B' => 'Haute-Corse', '30' => 'Gard', '31' => 'Haute-Garonne', '32' => 'Gers',
+    '33' => 'Gironde', '34' => 'Hérault', '35' => 'Ille-et-Vilaine', '36' => 'Indre',
+    '37' => 'Indre-et-Loire', '38' => 'Isère', '39' => 'Jura', '40' => 'Landes', '41' => 'Loir-et-Cher',
+    '42' => 'Loire', '43' => 'Haute-Loire', '44' => 'Loire-Atlantique', '45' => 'Loiret', '46' => 'Lot',
+    '47' => 'Lot-et-Garonne', '48' => 'Lozère', '49' => 'Maine-et-Loire', '50' => 'Manche', '51' => 'Marne',
+    '52' => 'Haute-Marne', '53' => 'Mayenne', '54' => 'Meurthe-et-Moselle', '55' => 'Meuse',
+    '56' => 'Morbihan', '57' => 'Moselle', '58' => 'Nièvre', '59' => 'Nord', '60' => 'Oise', '61' => 'Orne',
+    '62' => 'Pas-de-Calais', '63' => 'Puy-de-Dôme', '64' => 'Pyrénées-Atlantiques', '65' => 'Hautes-Pyrénées',
+    '66' => 'Pyrénées-Orientales', '67' => 'Bas-Rhin', '68' => 'Haut-Rhin', '69' => 'Rhône',
+    '70' => 'Haute-Saône', '71' => 'Saône-et-Loire', '72' => 'Sarthe', '73' => 'Savoie',
+    '74' => 'Haute-Savoie', '75' => 'Paris', '76' => 'Seine-Maritime', '77' => 'Seine-et-Marne',
+    '78' => 'Yvelines', '79' => 'Deux-Sèvres', '80' => 'Somme', '81' => 'Tarn', '82' => 'Tarn-et-Garonne',
+    '83' => 'Var', '84' => 'Vaucluse', '85' => 'Vendée', '86' => 'Vienne', '87' => 'Haute-Vienne',
+    '88' => 'Vosges', '89' => 'Yonne', '90' => 'Territoire de Belfort', '91' => 'Essonne',
+    '92' => 'Hauts-de-Seine', '93' => 'Seine-Saint-Denis', '94' => 'Val-de-Marne', '95' => 'Val-d\'Oise',
+  );
+
+  // Phénomènes MeteoAlarm (awareness_type) => libellés historiques de la commande "risque"
+  const PHENOMENES = array(
+    1 => 'vent', 2 => 'neige-verglas', 3 => 'orages', 4 => 'brouillard', 5 => 'canicule', 6 => 'grand-froid',
+    7 => 'vagues-submersion', 8 => 'feux-de-forêt', 9 => 'avalanches', 10 => 'pluie-inondation',
+    12 => 'inondations', 13 => 'pluie-inondation',
+  );
+
+  // Pollens fournis par Open-Meteo : commande => (variable, seuils faible, modéré, élevé en grains/m³)
+  // Seuils de l'indice pollen d'Atmo France (note méthodologique du 2 avril 2025, figure 5)
+  const POLLENS = array(
+    'pollen3' => array('alder_pollen', 10, 60, 100),
+    'pollen8' => array('birch_pollen', 10, 60, 100),
+    'pollen11' => array('olive_pollen', 20, 100, 200),
+    'pollen15' => array('grass_pollen', 3, 30, 50),
+    'pollen18' => array('mugwort_pollen', 3, 30, 50),
+    'pollen19' => array('ragweed_pollen', 3, 30, 50),
+  );
+
   public static $_widgetPossibility = array('custom' => true);
 
   public static function cron() {
@@ -87,6 +130,158 @@ class vigilancemeteo extends eqLogic {
       }
       $vigilancemeteo->refreshWidget();
     }
+  }
+
+  /**
+  * Retrieve and decode a JSON document
+  *
+  * @return array|null
+  */
+  public static function getJson($_url, $_timeout = 20) {
+    $ch = curl_init($_url);
+    curl_setopt_array($ch, array(
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_ENCODING => '',
+      CURLOPT_CONNECTTIMEOUT => 8,
+      CURLOPT_TIMEOUT => $_timeout,
+      CURLOPT_USERAGENT => 'Jeedom vigilancemeteo',
+    ));
+    $content = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    $host = parse_url($_url, PHP_URL_HOST);
+    if ($content === false || $httpCode != 200) {
+      log::add(__CLASS__, 'warning', "$host HTTP $httpCode, cURL error : $error");
+      return null;
+    }
+    $json = json_decode($content, true);
+    if (!is_array($json)) {
+      log::add(__CLASS__, 'warning', "$host : unable to decode json");
+      return null;
+    }
+    return $json;
+  }
+
+  public static function normalizeZone($_name) {
+    $name = strtr($_name, array('à' => 'a', 'â' => 'a', 'ç' => 'c', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
+      'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'ù' => 'u', 'û' => 'u', 'É' => 'e', 'È' => 'e', 'Î' => 'i', 'Ô' => 'o'));
+    return preg_replace('/[^a-z0-9]/', '', strtolower($name));
+  }
+
+  /**
+  * Warnings in force for a department, from the MeteoAlarm feed
+  *
+  * @return array phenomenon number => level (2 yellow, 3 orange, 4 red)
+  */
+  public static function extractVigilances($_feed, $_departement, $_now) {
+    if (!isset(self::DEPARTEMENTS[$_departement])) {
+      return array();
+    }
+    $zone = self::normalizeZone(self::DEPARTEMENTS[$_departement]);
+    $messages = array();
+    foreach ($_feed['warnings'] as $warning) {
+      if (!isset($warning['alert']['info'][0]) || !isset($warning['alert']['sent'])) continue;
+      $alert = $warning['alert'];
+      if (isset($alert['status']) && $alert['status'] != 'Actual') continue;
+      $info = $alert['info'][0]; // une entrée par langue, mêmes données
+      $concerned = false;
+      foreach (isset($info['area']) ? $info['area'] : array() as $area) {
+        $name = self::normalizeZone($area['areaDesc']);
+        // Paris et la petite couronne forment une seule zone
+        if ($name == $zone || ($_departement == '75' && strpos($name, 'paris') === 0)) {
+          $concerned = true;
+          break;
+        }
+      }
+      if (!$concerned) continue;
+      $level = 0; $type = 0;
+      foreach (isset($info['parameter']) ? $info['parameter'] : array() as $param) {
+        if ($param['valueName'] == 'awareness_level') $level = intval($param['value']);
+        if ($param['valueName'] == 'awareness_type') $type = intval($param['value']);
+      }
+      if (isset($alert['msgType']) && $alert['msgType'] == 'Cancel') $level = 1;
+      $messages[$type][] = array(
+        'sent' => strtotime($alert['sent']),
+        'level' => min($level, 4),
+        'start' => strtotime(isset($info['onset']) ? $info['onset'] : $alert['sent']),
+        'end' => isset($info['expires']) ? strtotime($info['expires']) : PHP_INT_MAX,
+      );
+    }
+    $vigilances = array();
+    foreach ($messages as $type => $list) {
+      // Seul le dernier bulletin compte : il remplace les précédents, même encore valides
+      $last = max(array_column($list, 'sent'));
+      foreach ($list as $message) {
+        if ($message['sent'] < $last - 600 || $message['level'] < 2) continue;
+        if ($message['start'] > $_now || $message['end'] <= $_now) continue;
+        $vigilances[$type] = max(isset($vigilances[$type]) ? $vigilances[$type] : 0, $message['level']);
+      }
+    }
+    return $vigilances;
+  }
+
+  /**
+  * Rain level (1 none, 2 light, 3 moderate, 4 heavy, 0 unknown) of the twelve 5 minute steps from $_start
+  */
+  public static function extractPluie($_data, $_start) {
+    $levels = array_fill(0, 12, 0);
+    if (!isset($_data['minutely_15']['time']) || !isset($_data['minutely_15']['precipitation'])) {
+      return $levels;
+    }
+    $rain = array_combine($_data['minutely_15']['time'], $_data['minutely_15']['precipitation']);
+    for ($i = 0; $i <= 11; $i++) {
+      // Chaque valeur est le cumul des 15 minutes qui précèdent son horodatage
+      $time = (intval(floor(($_start + $i * 300) / 900)) + 1) * 900;
+      if (!isset($rain[$time])) continue;
+      $mmh = $rain[$time] * 4;
+      $levels[$i] = ($mmh >= 8) ? 4 : (($mmh >= 4) ? 3 : (($mmh > 0) ? 2 : 1));
+    }
+    return $levels;
+  }
+
+  /**
+  * Pollen risk (0 none, 1 low, 2 moderate, 3 high, -1 unknown), from the highest value of the day
+  */
+  public static function extractPollens($_data) {
+    $levels = array();
+    foreach (self::POLLENS as $logicalId => $def) {
+      $values = isset($_data['hourly'][$def[0]]) ? array_filter($_data['hourly'][$def[0]], 'is_numeric') : array();
+      if (count($values) == 0) {
+        $levels[$logicalId] = -1;
+        continue;
+      }
+      $max = max($values);
+      $levels[$logicalId] = ($max >= $def[3]) ? 3 : (($max >= $def[2]) ? 2 : (($max >= $def[1]) ? 1 : 0));
+    }
+    return $levels;
+  }
+
+  /**
+  * Coordinates of the configured location (Jeedom or geotrav)
+  *
+  * @return array|null latitude, longitude
+  */
+  public function getCoordinates() {
+    $geoloc = $this->getConfiguration('geoloc', 'none');
+    if ($geoloc == 'jeedom') {
+      $coordinates = array(config::byKey('info::latitude'), config::byKey('info::longitude'));
+    } else {
+      $geotrav = eqLogic::byId($geoloc);
+      if (!is_object($geotrav) || $geotrav->getEqType_name() != 'geotrav') {
+        return null;
+      }
+      $cmd = geotravCmd::byEqLogicIdAndLogicalId($geoloc, 'location:coordinate');
+      if (!is_object($cmd)) {
+        return null;
+      }
+      $coordinates = array_map('trim', explode(',', $cmd->execCmd()));
+    }
+    if (count($coordinates) != 2 || !is_numeric($coordinates[0]) || !is_numeric($coordinates[1])) {
+      return null;
+    }
+    return $coordinates;
   }
 
   public static function getJsonTabInfo($cmd_id, $request) {
@@ -293,125 +488,29 @@ public function getVigilance() {
   if ($departement == '92' || $departement == '93' || $departement == '94') {
     $departement = '75';
   }
-  $lvigilance = "vert";
-  $lcrue = "vert";
-  $lrisque = array();
-  $lmer = "vert";
+  if ($departement == '20') {
+    $departement = ($postal[2] <= '1') ? '2A' : '2B';
+  }
 
-  $url = 'http://vigilance.meteofrance.com/data/NXFR34_LFPW_.xml';
-  $result = file($url);
-  if ($result === false) {
-    log::add(__CLASS__, 'debug', 'Unable to fetch ' . $url);
+  // Vigilances de Météo-France diffusées par MeteoAlarm, sans clé
+  $feed = self::getJson('https://feeds.meteoalarm.org/api/v1/warnings/feeds-france');
+  if (!isset($feed['warnings'])) {
     return;
   }
-  $doc = new DOMDocument();
-  $doc->load($url);
-
-  /* exemple extrait du fichier, il y a différents niveaux possibles pour les risques
-  <DV dep="33" coul="1"/>
-  <DV dep="3310" coul="1"/>
-  <DV dep="34" coul="3">
-  <risque val="4"/>
-  <risque val="3"/>
-  <risque val="2"/>
-  </DV>
-  <DV dep="34" coul="2">
-  <risque val="1"/>
-  </DV>
-  <DV dep="3410" coul="2">
-  <risque val="9"/>
-  </DV>
-  <DV dep="35" coul="1"/>
-  <DV dep="3510" coul="1"/>
-  */
-  $doc2 = new DOMDocument();
-  $doc2->load('http://vigilance.meteofrance.com/data/NXFR33_LFPW_.xml');
-
-  foreach($doc->getElementsByTagName('datavigilance') as $data) {
-    if ($data->getAttribute('dep') == $departement) {
-      // On récupère le niveau général
-      $lvigilance = self::LEVEL[$data->getAttribute('couleur')];
-
-      // On cherche les alertes "crue"
-      foreach($data->getElementsByTagName('crue') as $crue) {
-        $lcrue = self::LEVEL[$crue->getAttribute('valeur')];
-      }
-      foreach($data->getElementsByTagName('risque') as $risque) {
-        switch ($risque->getAttribute('valeur')) {
-          case 1: $lrisque[] = "vent"; break;
-          case 2: $lrisque[] = "pluie-inondation"; break;
-          case 3: $lrisque[] = "orages"; break;
-          case 4: $lrisque[] = "inondations"; break;
-          case 5: $lrisque[] = "neige-verglas"; break;
-          case 6: $lrisque[] = "canicule"; break;
-          case 7: $lrisque[] = "grand-froid"; break;
-        }
-      }
+  $niveau = 1;
+  $lcrue = $lmer = "vert";
+  $lrisque = array();
+  foreach (self::extractVigilances($feed, $departement, time()) as $type => $level) {
+    if ($type == 7) {
+      $lmer = self::LEVEL[$level]; // vigilance du littoral, distincte de celle du département
+    } else {
+      $niveau = max($niveau, $level);
     }
-    if ($data->getAttribute('dep') == $departement.'10') {
-      //alerte mer
-      switch ($data->getAttribute('couleur')) {
-        case 0: $lmer = "vert"; break;
-        case 1: $lmer = "vert"; break;
-        case 2: $lmer = "jaune"; break;
-        case 3: $lmer = "orange"; break;
-        case 4: $lmer = "rouge"; break;
-      }
-
-    }
+    if ($type == 12) $lcrue = self::LEVEL[$level];
+    if (isset(self::PHENOMENES[$type])) $lrisque[] = self::PHENOMENES[$type] . ' ' . self::LEVEL[$level];
   }
-
-  if (array_key_exists(0, $lrisque)) {
-    $lrisque = implode(", ", $lrisque);
-  } else {
-    $lrisque = 'RAS';
-  }
-
-  foreach($doc2->getElementsByTagName('DV') as $data) {
-    if ($data->getAttribute('dep') == $departement) {
-      $couleur = self::LEVEL[$data->getAttribute('coul')];
-      foreach($data->getElementsByTagName('risque') as $risque) {
-        switch ($risque->getAttribute('val')) {
-          case 1:
-            if ($lrisque == "RAS") $lrisque = "vent ".$couleur;
-            else $lrisque = $lrisque . ", vent ".$couleur;
-            break;
-          case 2:
-            if ($lrisque == "RAS") $lrisque = "pluie-inondation ".$couleur;
-            else $lrisque = $lrisque . ", pluie-inondation ".$couleur;
-            break;
-          case 3:
-            if ($lrisque == "RAS") $lrisque = "orages ".$couleur;
-            else $lrisque = $lrisque . ", orages ".$couleur;
-            break;
-          case 4:
-            if ($lrisque == "RAS") $lrisque = "inondations ".$couleur;
-            else $lrisque = $lrisque . ", inondations ".$couleur;
-            break;
-          case 5:
-            if ($lrisque == "RAS") $lrisque = "neige-verglas ".$couleur;
-            else $lrisque = $lrisque . ", neige-verglas ".$couleur;
-            break;
-          case 6:
-            if ($lrisque == "RAS") $lrisque = "canicule ".$couleur;
-            else $lrisque = $lrisque . ", canicule ".$couleur;
-            break;
-          case 7:
-            if ($lrisque == "RAS") $lrisque = "grand-froid ".$couleur;
-            else $lrisque = $lrisque . ", grand-froid ".$couleur;
-            break;
-          case 8:
-            if ($lrisque == "RAS") $lrisque = "avalanches ".$couleur;
-            else $lrisque = $lrisque . ", avalanches ".$couleur;
-            break;
-          case 9:
-            if ($lrisque == "RAS") $lrisque = "vagues-submersion ".$couleur;
-            else $lrisque = $lrisque . ", vagues-submersion ".$couleur;
-            break;
-        }
-      }
-    }
-  }
+  $lvigilance = self::LEVEL[$niveau];
+  $lrisque = (count($lrisque) > 0) ? implode(', ', $lrisque) : 'RAS';
 
   log::add(__CLASS__, 'debug', 'Vigilance ' . $lvigilance);
   log::add(__CLASS__, 'debug', 'Crue ' . $lcrue);
@@ -962,104 +1061,24 @@ public function getSurf() {
 }
 
 public function getPollen() {
-  $geoloc = $this->getConfiguration('geoloc', 'none');
-  if ($geoloc == 'none') {
-    log::add(__CLASS__, 'error', 'Pollen geoloc non configuré.');
+  $coordinates = $this->getCoordinates();
+  if ($coordinates === null) {
+    log::add(__CLASS__, 'error', 'Pollen : coordonnées introuvables, vérifiez la géolocalisation.');
     return;
   }
-  if ($geoloc == "jeedom") {
-    $postal = config::byKey('info::postalCode');
-    $departement = substr($postal,0,2);
-    if ($departement == '20') {
-      if ($postal[2] <= '1') {
-        $departement = '2A';
-      } else {
-        $departement = '2B';
-      }
-    }
-  } else {
-    $geotrav = eqLogic::byId($geoloc);
-    if (is_object($geotrav) && $geotrav->getEqType_name() == 'geotrav') {
-      $geotravCmd = geotravCmd::byEqLogicIdAndLogicalId($geoloc,'location:department');
-      if(is_object($geotravCmd))
-        $departement = $geotravCmd->execCmd();
-      else {
-        log::add(__CLASS__, 'error', 'Pollen geotravCmd object not found');
-        return;
-      }
-    }
-    else {
-      log::add(__CLASS__, 'error', 'Pollen geotrav object not found');
-      return;
-    }
-  }
-  if ($departement == "2A" or $departement == "2B") {$departement = "20";}
-  log::add(__CLASS__, 'debug', "  Pollen departement : $departement");
-  $url = 'https://www.pollens.fr/risks/thea/counties/' .$departement;
-  $pollenData = null;
-  $request_http = new com_http($url);
-  $request_http->setNoReportError(false);
-  $pollenJson = $request_http->exec(20);
-  if ($pollenJson == '') {
-    log::add(__CLASS__, 'info', "Impossible d'obtenir les informations pollens.fr");
+  // Prévisions Copernicus (CAMS) fournies par Open-Meteo, sans clé
+  $url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' . $coordinates[0] . '&longitude=' . $coordinates[1]
+    . '&hourly=' . implode(',', array_column(self::POLLENS, 0)) . '&forecast_days=1&timezone=auto';
+  $data = self::getJson($url);
+  if ($data === null) {
     return;
   }
-  $pollenData = json_decode($pollenJson, true);
-  if ( is_null($pollenData) ) { // Pas de reponse pollens.fr tous les levels a -1
-    $this->checkAndUpdateCmd('general', -1);
-    for ( $i=1; $i<20; $i++)
-      $this->checkAndUpdateCmd('pollen' . $i, -1);
-    return;
+  $levels = self::extractPollens($data);
+  for ($i = 1; $i < 20; $i++) {
+    // -1 : pollen non fourni par la source
+    $this->checkAndUpdateCmd('pollen' . $i, isset($levels['pollen' . $i]) ? $levels['pollen' . $i] : -1);
   }
-  else {
-    $this->checkAndUpdateCmd('general', $pollenData['riskLevel']);
-    foreach ( $pollenData['risks'] as $pollen ) {
-      $nomPollen = $pollen['pollenName']; $level = $pollen['level'];
-      switch ( $nomPollen ) {
-        case "Cyprès" : case "Cupressacées" :
-          $this->checkAndUpdateCmd('pollen1', $level); break;
-        case "Noisetier" :
-          $this->checkAndUpdateCmd('pollen2', $level); break;
-        case "Aulne" :
-          $this->checkAndUpdateCmd('pollen3', $level); break;
-        case "Peuplier" :
-          $this->checkAndUpdateCmd('pollen4', $level); break;
-        case "Saule" :
-          $this->checkAndUpdateCmd('pollen5', $level); break;
-        case "Frêne" :
-          $this->checkAndUpdateCmd('pollen6', $level); break;
-        case "Charme" :
-          $this->checkAndUpdateCmd('pollen7', $level); break;
-        case "Bouleau" :
-          $this->checkAndUpdateCmd('pollen8', $level); break;
-        case "Platane" :
-          $this->checkAndUpdateCmd('pollen9', $level); break;
-        case "Chêne" :
-          $this->checkAndUpdateCmd('pollen10', $level); break;
-        case "Olivier" :
-          $this->checkAndUpdateCmd('pollen11', $level); break;
-        case "Tilleul" :
-          $this->checkAndUpdateCmd('pollen12', $level); break;
-        case "Châtaignier" :
-          $this->checkAndUpdateCmd('pollen13', $level); break;
-        case "Oseille" :
-          $this->checkAndUpdateCmd('pollen14', $level); break;
-        case "Graminées" :
-          $this->checkAndUpdateCmd('pollen15', $level); break;
-        case "Plantain" :
-          $this->checkAndUpdateCmd('pollen16', $level); break;
-        case "Urticacées" :
-          $this->checkAndUpdateCmd('pollen17', $level); break;
-        case "Armoise" :
-          $this->checkAndUpdateCmd('pollen18', $level); break;
-        case "Ambroisies" :
-          $this->checkAndUpdateCmd('pollen19', $level); break;
-        default:
-          log::add(__CLASS__, 'info', __FUNCTION__ ." Pollen non traité: $nomPollen");
-      }
-    }
-  }
-  return;
+  $this->checkAndUpdateCmd('general', max($levels));
 }
 
   /**
@@ -1074,53 +1093,52 @@ public function getPollen() {
       return false;
     }
 
-    $url = sprintf('http://www.meteofrance.com/mf3-rpc-portlet/rest/pluie/%s', $ville);
-    //log::add(__CLASS__, 'debug', __FUNCTION__ .' Ville: ' .$ville);
-    $request_http = new com_http($url);
-    $request_http->setNoReportError(true);
-    $prevPluieJson = $request_http->exec(8);
-    if ($prevPluieJson == '') {
-      log::add(__CLASS__, 'debug', 'Impossible d\'obtenir les informations Météo France... ');
-      for($i=0; $i <= 11; $i++) {
-        $cmdName = sprintf('prev%d', $i * 5);
-        $this->checkAndUpdateCmd($cmdName, 0);
+    // L'identifiant Météo-France commence par le code INSEE de la commune
+    $insee = substr($ville, 0, 5);
+    $coordinates = $this->getCache('coordinates');
+    if (!is_array($coordinates) || !isset($coordinates['insee']) || $coordinates['insee'] != $insee) {
+      $commune = self::getJson('https://geo.api.gouv.fr/communes/' . $insee . '?fields=centre', 8);
+      $coordinates = null;
+      if (isset($commune['centre']['coordinates'][1])) {
+        $coordinates = array('insee' => $insee, 'lat' => $commune['centre']['coordinates'][1], 'lon' => $commune['centre']['coordinates'][0]);
+        $this->setCache('coordinates', $coordinates);
       }
-      $this->checkAndUpdateCmd('prevTexte', 'Données indisponibles. Problème liaison Météo France');
-      $this->checkAndUpdateCmd('echeance', date('Hi'));
-      return;
     }
-    $prevPluieData = json_decode($prevPluieJson, true);
+    $start = intval(floor(time() / 300)) * 300;
+    $levels = array_fill(0, 12, 0);
+    if (is_array($coordinates)) {
+      $data = self::getJson('https://api.open-meteo.com/v1/forecast?latitude=' . $coordinates['lat'] . '&longitude=' . $coordinates['lon']
+        . '&minutely_15=precipitation&forecast_minutely_15=8&timeformat=unixtime', 8);
+      $levels = self::extractPluie($data, $start);
+    }
+    $this->checkAndUpdateCmd('echeance', date('Hi', $start));
+    if (max($levels) == 0) {
+      for ($i = 0; $i <= 11; $i++) {
+        $this->checkAndUpdateCmd('prev' . ($i * 5), 0);
+      }
+      $this->checkAndUpdateCmd('prevTexte', 'Données indisponibles');
+      return false;
+    }
 
-    //log::add('previsionpluie', 'debug', 'getInformation: length ' . count($prevPluieData));
-    $prevTexte = "";
-    # Loop over each rain level description
-    foreach($prevPluieData['niveauPluieText'] as $prevTexteItem){
-      $prevTexte .= substr_replace($prevTexteItem," ",2,0) . "\n";
-      //log::add('previsionpluie', 'debug', 'prevTexteItem: ' . $prevTexteItem);
+    $texts = array('Données indisponibles', 'Pas de pluie', 'Pluie faible', 'Pluie modérée', 'Pluie forte');
+    $prevTexte = '';
+    $minutesAvantPluie = null;
+    $from = 0;
+    for ($i = 0; $i <= 11; $i++) {
+      $this->checkAndUpdateCmd('prev' . ($i * 5), $levels[$i]);
+      if ($levels[$i] > 1 && is_null($minutesAvantPluie)) {
+        $minutesAvantPluie = $i * 5;
+      }
+      // Une ligne par période de même intensité
+      if ($i == 11 || $levels[$i + 1] != $levels[$i]) {
+        $prevTexte .= date('H:i', $start + $from * 300) . ' - ' . date('H:i', $start + ($i + 1) * 300) . ' : ' . $texts[$levels[$i]] . "\n";
+        $from = $i + 1;
+      }
     }
     $this->checkAndUpdateCmd('prevTexte', $prevTexte);
-    $this->checkAndUpdateCmd('lastUpdate', $prevPluieData['lastUpdate']);
-
-    # compute the rain summary for the next hour
-    $minutesAvantPluie = null;
-    $pluieDanslHeureCount = 0;
-    for($i=0; $i <= 11; $i++) {
-      $cmdName = sprintf('prev%d', $i * 5);
-      $prevCmd = $this->getCmd(null, $cmdName);
-      if(is_object($prevCmd)){
-        //log::add('previsionpluie', 'debug', 'prev' . $i*5 . ': ' . $prevPluieData['dataCadran'][$i]['niveauPluie']);
-        $niveau = intval($prevPluieData['dataCadran'][$i]['niveauPluie']);
-        $this->checkAndUpdateCmd($cmdName, $niveau);
-        $pluieDanslHeureCount += $niveau;
-        if ($niveau > 1 && is_null($minutesAvantPluie)) {
-          $minutesAvantPluie = $i * 5;
-        }
-      }
-    }
+    $this->checkAndUpdateCmd('lastUpdate', date('H:i'));
     $this->checkAndUpdateCmd('minutesAvantPluie', $minutesAvantPluie);
-    $this->checkAndUpdateCmd('pluieDanslHeure', $pluieDanslHeureCount);
-    $echeance = substr($prevPluieData['echeance'],-4);
-    $this->checkAndUpdateCmd('echeance', $echeance);
+    $this->checkAndUpdateCmd('pluieDanslHeure', array_sum($levels));
     log::add(__CLASS__, 'info', sprintf("%s '%s' %s '%s'",
     __('VigilanceMeteo de type', __FILE__),
     $this->getConfiguration('type'),
@@ -1158,7 +1176,7 @@ public function getPollen() {
       $link = $protocole . 'magicseaweed.com/';
     }
     if ($this->getConfiguration('type') == 'pollen') {
-      $link = $protocole . 'pollens.fr';
+      $link = 'https://www.atmo-france.org/';
     }
     if ($this->getConfiguration('type') == 'gdacs') {
       $link = $protocole . 'gdacs.org';
@@ -1203,7 +1221,7 @@ public function getPollen() {
       } else {
         $departement = geotravCmd::byEqLogicIdAndLogicalId($this->getConfiguration('geoloc'),'location:department')->execCmd();
       }
-      $link = $protocole . 'vigilance.meteofrance.com/Bulletin_sans.html?a=dept'.$departement.'&b=2&c=';
+      $link = 'https://vigilance.meteofrance.fr/';
     }
     if ($this->getConfiguration('type') == 'crue') {
       $link = $protocole . 'www.vigicrues.gouv.fr/niv3-station.php?CdStationHydro=' . $this->getConfiguration('station') . '&CdEntVigiCru=9&GrdSerie=H&ZoomInitial=3&CdStationsSecondaires=';
