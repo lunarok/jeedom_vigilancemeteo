@@ -49,6 +49,6 @@ try {
     throw new Exception(__('Aucune methode correspondante à : ', __FILE__) . init('action'));
     /*     * *********Catch exeption*************** */
 } catch (Exception $e) {
-    ajax::error($e->getMessage(), $e->getCode());
+    ajax::error(displayException($e), $e->getCode());
 }
 ?>
