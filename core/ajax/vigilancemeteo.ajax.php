@@ -35,49 +35,16 @@ try {
     }
 
     if (init('action') == 'getVigilancemeteo') {
-        $return['vigilance'] = array();
-		$return['pluie1h'] = array();
-		$return['pollen'] = array();
-        $return['air'] = array();
-        $return['crue'] = array();
-		$return['maree'] = array();
-		$return['plage'] = array();
-        $return['seisme'] = array();
-        $return['surf'] = array();
-		foreach (eqLogic::byType('vigilancemeteo') as $eqLogic) {
-			if ($eqLogic->getIsEnable() == 0 || $eqLogic->getIsVisible() == 0) {
-				continue;
-			}
-            if ($eqLogic->getConfiguration('type') == 'vigilance') {
-                $return['vigilance'][] = $eqLogic->toHtml(init('version'));
+        // Tuiles visibles, regroupées par type pour le panneau mobile
+        $return = array_fill_keys(array('vigilance', 'pluie1h', 'pollen', 'air', 'crue', 'maree', 'plage', 'seisme', 'surf', 'gdacs'), array());
+        foreach (eqLogic::byType('vigilancemeteo', true) as $eqLogic) {
+            $type = $eqLogic->getConfiguration('type');
+            if ($eqLogic->getIsVisible() == 1 && isset($return[$type])) {
+                $return[$type][] = $eqLogic->toHtml(init('version'));
             }
-            if ($eqLogic->getConfiguration('type') == 'pluie1h') {
-                $return['pluie1h'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'pollen') {
-                $return['pollen'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'air') {
-                $return['air'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'crue') {
-                $return['crue'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'maree') {
-                $return['maree'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'plage') {
-                $return['plage'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'seisme') {
-                $return['seisme'][] = $eqLogic->toHtml(init('version'));
-            }
-            if ($eqLogic->getConfiguration('type') == 'surf') {
-                $return['surf'][] = $eqLogic->toHtml(init('version'));
-            }
-		}
-		ajax::success($return);
-	}
+        }
+        ajax::success($return);
+    }
 
     throw new Exception(__('Aucune methode correspondante à : ', __FILE__) . init('action'));
     /*     * *********Catch exeption*************** */

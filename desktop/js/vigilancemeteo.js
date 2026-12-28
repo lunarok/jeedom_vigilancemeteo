@@ -14,165 +14,29 @@
  * You should have received a copy of the GNU General Public License
  * along with Jeedom. If not, see <http://www.gnu.org/licenses/>.
  */
- $("#butCol").click(function(){
-   $("#hidCol").toggle("slow");
-   document.getElementById("listCol").classList.toggle('col-lg-12');
-   document.getElementById("listCol").classList.toggle('col-lg-10');
- });
-
- $(".li_eqLogic").on('click', function (event) {
-   if (event.ctrlKey) {
-     var type = $('body').attr('data-page')
-     var url = '/index.php?v=d&m='+type+'&p='+type+'&id='+$(this).attr('data-eqlogic_id')
-     window.open(url).focus()
-   } else {
-     jeedom.eqLogic.cache.getCmd = Array();
-     if ($('.eqLogicThumbnailDisplay').html() != undefined) {
-       $('.eqLogicThumbnailDisplay').hide();
-     }
-     $('.eqLogic').hide();
-     if ('function' == typeof (prePrintEqLogic)) {
-       prePrintEqLogic($(this).attr('data-eqLogic_id'));
-     }
-     if (isset($(this).attr('data-eqLogic_type')) && isset($('.' + $(this).attr('data-eqLogic_type')))) {
-       $('.' + $(this).attr('data-eqLogic_type')).show();
-     } else {
-       $('.eqLogic').show();
-     }
-     $(this).addClass('active');
-     $('.nav-tabs a:not(.eqLogicAction)').first().click()
-     $.showLoading()
-     jeedom.eqLogic.print({
-       type: isset($(this).attr('data-eqLogic_type')) ? $(this).attr('data-eqLogic_type') : eqType,
-       id: $(this).attr('data-eqLogic_id'),
-       status : 1,
-       error: function (error) {
-         $.hideLoading();
-         $('#div_alert').showAlert({message: error.message, level: 'danger'});
-       },
-       success: function (data) {
-         $('body .eqLogicAttr').value('');
-         if(isset(data) && isset(data.timeout) && data.timeout == 0){
-           data.timeout = '';
-         }
-         $('body').setValues(data, '.eqLogicAttr');
-         if ('function' == typeof (printEqLogic)) {
-           printEqLogic(data);
-         }
-         if ('function' == typeof (addCmdToTable)) {
-           $('.cmd').remove();
-           for (var i in data.cmd) {
-             addCmdToTable(data.cmd[i]);
-           }
-         }
-         $('body').delegate('.cmd .cmdAttr[data-l1key=type]', 'change', function () {
-           jeedom.cmd.changeType($(this).closest('.cmd'));
-         });
-
-         $('body').delegate('.cmd .cmdAttr[data-l1key=subType]', 'change', function () {
-           jeedom.cmd.changeSubType($(this).closest('.cmd'));
-         });
-         addOrUpdateUrl('id',data.id);
-         $.hideLoading();
-         modifyWithoutSave = false;
-         setTimeout(function(){
-           modifyWithoutSave = false;
-         },1000)
-       }
-     });
-   }
-   return false;
- });
- 
 $('#btnSearchCity').on('click', function () {
     $('#md_modal').dialog({title: "{{Trouver la ville}}"});
     $('#md_modal').load('index.php?v=d&plugin=vigilancemeteo&modal=searchCity').dialog('open');
 });
 
-$('#typeEq').change(function(){
-  var text = $("#typeEq").val();
-  $('#pollenClosed').toggle(text == 'pollen');
-  $('#meteofranceNote').toggle(text == 'vigilance');
-  if ((text == 'vigilance') || (text == 'seisme') || (text == 'plage')) {
-    $('#portEq').hide();
-    $('#villeEq').hide();
-    $('#stationEq').hide();
-    $('#geolocEq').show();
-    $('#surfEq').hide();
-    $('#mswEq').hide();
-    $('#pollenEq').hide();
-    $('#breezeEq').hide(); 
-  }
-  if ((text == 'gdacs')) {
-    $('#portEq').hide();
-    $('#villeEq').hide();
-    $('#stationEq').hide();
-    $('#geolocEq').hide();
-    $('#surfEq').hide();
-    $('#mswEq').hide();
-    $('#pollenEq').hide();
-    $('#breezeEq').hide(); 
-  }
-  if (text == 'pollen') {
-    $('#portEq').hide();
-    $('#villeEq').hide();
-    $('#stationEq').hide();
-    $('#geolocEq').show();
-    $('#surfEq').hide();
-    $('#mswEq').hide();
-    $('#pollenEq').show();
-    $('#breezeEq').hide();
-  }
-    if (text == 'air') {
-    $('#portEq').hide();
-    $('#villeEq').hide();
-    $('#stationEq').hide();
-    $('#geolocEq').show();
-    $('#surfEq').hide();
-    $('#mswEq').hide();
-    $('#pollenEq').hide();
-    $('#breezeEq').show();
-  }
-  if (text == 'maree') {
-    $('#portEq').show();
-    $('#villeEq').hide();
-    $('#stationEq').hide();
-    $('#geolocEq').hide();
-    $('#surfEq').hide();
-    $('#mswEq').hide();
-    $('#pollenEq').hide();
-      $('#breezeEq').hide();
-  }
-  if (text == 'surf') {
-      $('#portEq').hide();
-      $('#villeEq').hide();
-      $('#stationEq').hide();
-      $('#geolocEq').show();
-      $('#surfEq').hide();
-      $('#mswEq').hide();
-    $('#pollenEq').hide();
-      $('#breezeEq').hide();
-  }
-  if (text == 'crue') {
-      $('#portEq').hide();
-      $('#villeEq').hide();
-      $('#stationEq').show();
-      $('#geolocEq').hide();
-      $('#surfEq').hide();
-      $('#mswEq').hide();
-    $('#pollenEq').hide();
-      $('#breezeEq').hide();
-  }
-  if (text == 'pluie1h') {
-      $('#portEq').hide();
-      $('#villeEq').show();
-      $('#stationEq').hide();
-      $('#geolocEq').hide();
-      $('#surfEq').hide();
-      $('#mswEq').hide();
-    $('#pollenEq').hide();
-      $('#breezeEq').hide();
-  }
+// Champs affichés pour chaque type d'équipement
+var vigilancemeteoFields = {
+  vigilance: ['geolocEq', 'meteofranceNote'],
+  pluie1h: ['villeEq'],
+  crue: ['stationEq'],
+  maree: ['portEq'],
+  plage: ['geolocEq'],
+  surf: ['geolocEq'],
+  air: ['geolocEq', 'breezeEq'],
+  pollen: ['pollenEq', 'pollenClosed'],
+  gdacs: []
+};
+
+$('#typeEq').on('change', function () {
+  $('.vigilancemeteoField').hide();
+  (vigilancemeteoFields[$(this).val()] || []).forEach(function (id) {
+    $('#' + id).show();
+  });
 });
 
 function addCmdToTable(_cmd) {

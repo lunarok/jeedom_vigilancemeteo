@@ -16,66 +16,55 @@
  */
 
 if (!isConnect('admin')) {
-    throw new Exception('{{401 - AccÃ¨s non autorisÃ©}}');
+  throw new Exception('{{401 - Accès non autorisé}}');
 }
-
 ?>
 
 <div class="row" style="text-align: center; margin-top: 10px; margin-bottom: 10px;">
-   	<input id='searchCityInput' type="text" class="form-control" placeholder="Entrez la ville (ou le code postal)" style="width: 60%;">
+  <input id="searchCityInput" type="text" class="form-control" placeholder="{{Entrez la ville (ou le code postal)}}" style="width: 60%;">
 </div>
-<div class="row" id='searchCityResults'></div>
+<div class="row" id="searchCityResults"></div>
 
 <script>
-	var pendingRequest = Array();
+(function () {
+  var request = null;
+  var timer = null;
 
-    $('#searchCityInput').keyup(function () {
-    	$.each(pendingRequest, function( index, request ) {
-		  	request.abort();
-		});
-
-		if($('#searchCityInput').val().length > 1){
-	    	request = $.ajax({
-	            type: 'POST',
-	            url: 'plugins/vigilancemeteo/core/ajax/vigilancemeteo.ajax.php',
-	            data: {
-	                action: 'searchCity',
-	                city : $('#searchCityInput').val()
-	            },
-
-	            dataType: 'json',
-	            error: function (request, status, error) {
-	                console.log("Erreur lors de la requÃªte");
-	            },
-
-	            success: function(data, textStatus, jqXHR) {
-	            	div = '';
-
-	            	SearchResult = JSON.parse(data.result);
-
-	            	if(SearchResult.length > 0){
-		            	div = '<div id="SearchResult" class="list-group">';
-
-		            	$.each(SearchResult, function(index, ville){
-		            		disabled = (ville.pluieAvalaible) ? '' : 'disabled';
-		            		div += '  <a href="#" data-mfnumber="' + ville.id + '" class="list-group-item" ' + disabled + '>' + ville.nomAffiche + '</a>';
-		            	});
-
-						div += '</div>';
-					}
-
-	                $('#searchCityResults').html(div);
-
-	                $( "#SearchResult" ).on( "click", "a", function() {
-					  	$('#mfVilleNom').val($( this ).text());
-					  	$('#mfVilleId').val($( this ).data('mfnumber'));
-
-					  	$('#md_modal').dialog('close');
-					});
-
-	            }
-	        });
- 			pendingRequest.push(request);
-    	}
+  function search(_city) {
+    request = $.ajax({
+      type: 'POST',
+      url: 'plugins/vigilancemeteo/core/ajax/vigilancemeteo.ajax.php',
+      data: { action: 'searchCity', city: _city },
+      dataType: 'json',
+      global: false,
+      success: function (data) {
+        if (data.state != 'ok') {
+          $('#searchCityResults').text(data.result);
+          return;
+        }
+        var list = $('<div id="SearchResult" class="list-group">');
+        JSON.parse(data.result).forEach(function (ville) {
+          $('<a href="#" class="list-group-item">').text(ville.nomAffiche).on('click', function () {
+            $('#mfVilleNom').val(ville.nomAffiche);
+            $('#mfVilleId').val(ville.id);
+            $('#md_modal').dialog('close');
+            return false;
+          }).appendTo(list);
+        });
+        $('#searchCityResults').empty().append(list);
+      }
     });
+  }
+
+  $('#searchCityInput').on('keyup', function () {
+    var city = $(this).val().trim();
+    clearTimeout(timer);
+    if (request) {
+      request.abort();
+    }
+    if (city.length > 1) {
+      timer = setTimeout(function () { search(city); }, 300);
+    }
+  });
+})();
 </script>
