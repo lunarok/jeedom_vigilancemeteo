@@ -1,7 +1,7 @@
 {
 	"id" : "vigilancemeteo",
 	"name" : "Vigilance Météo",
-	"description" : "Ce plugin permet de récupérer différents types d'informations/alertes météo : vigilance, pluie, qualité d'air, pollen, surf, marée, crue ...<br> Vigilance, pluie 1h, plage et surf utilisent les données Météo-France, par un accès non officiel qui peut changer sans préavis. Pour une vigilance plus fiable, préférez le plugin Météo France, qui peut utiliser l'API officielle. Les pollens ne sont plus disponibles, leur source ayant fermé.",
+	"description" : "Ce plugin permet de récupérer différents types d'informations/alertes météo : vigilance, pluie, qualité d'air, pollen, surf, marée, crue ...<br> Vigilance, pluie 1h, plage et surf utilisent les données Météo-France, par un accès non officiel qui peut changer sans préavis. Pour une vigilance plus fiable, préférez le plugin Météo France, qui peut utiliser l'API officielle. Les pollens viennent de l'indice d'Atmo France.",
 	"licence" : "AGPL",
 	"author" : "lunarok",
 	"require" : "3.3.24",

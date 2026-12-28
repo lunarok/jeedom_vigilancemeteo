@@ -135,7 +135,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
                           <option value="surf">{{Surf}}</option>
                           <option value="plage">{{Météo des Plages}}</option>
                           <option value="air">{{Qualité d'Air}}</option>
-                          <option value="pollen">{{Index Pollens (source fermée)}}</option>
+                          <option value="pollen">{{Index Pollens}}</option>
                           <option value="gdacs">{{Alertes Globales}}</option>
                       </select>
                   </div>
@@ -148,10 +148,10 @@ $eqLogics = eqLogic::byType($plugin->getId());
                 </div>
               </div>
 
-              <div id="pollenClosed" class="form-group vigilancemeteoField" style="display:none">
+              <div id="pollenNote" class="form-group vigilancemeteoField" style="display:none">
                 <label class="col-sm-3 control-label"></label>
                 <div class="col-sm-7">
-                  <div class="alert alert-warning">{{La source pollens.fr a fermé et Météo-France ne diffuse pas de données polliniques : cet équipement n'est plus mis à jour.}}</div>
+                  <div class="alert alert-info">{{Source des données : Atmo France et les associations agréées de surveillance de la qualité de l'air. Indice quotidien par commune, en métropole, pour six espèces : aulne, bouleau, olivier, graminées, armoise et ambroisie. La latitude et la longitude de la localisation sont nécessaires.}}</div>
                 </div>
               </div>
 
