@@ -141,21 +141,21 @@ $eqLogics = eqLogic::byType($plugin->getId());
                   </div>
               </div>
 
-              <div id="meteofranceNote" class="form-group" style="display:none">
+              <div id="meteofranceNote" class="form-group vigilancemeteoField" style="display:none">
                 <label class="col-sm-3 control-label"></label>
                 <div class="col-sm-7">
                   <div class="alert alert-info">{{Les données viennent du service non officiel de l'application Météo-France, qui peut changer sans préavis. Pour une vigilance plus fiable, utilisez le plugin Météo France, qui peut interroger l'API officielle.}}</div>
                 </div>
               </div>
 
-              <div id="pollenClosed" class="form-group" style="display:none">
+              <div id="pollenClosed" class="form-group vigilancemeteoField" style="display:none">
                 <label class="col-sm-3 control-label"></label>
                 <div class="col-sm-7">
                   <div class="alert alert-warning">{{La source pollens.fr a fermé et Météo-France ne diffuse pas de données polliniques : cet équipement n'est plus mis à jour.}}</div>
                 </div>
               </div>
 
-              <div id="villeEq" class="form-group" style="display:none">
+              <div id="villeEq" class="form-group vigilancemeteoField" style="display:none">
                   <label class="col-sm-3 control-label" >{{Ville}}</label>
                   <div class="col-sm-3">
                       <input class="eqLogicAttr form-control" data-l1key="configuration" data-l2key="villeNom" type="text" placeholder="{{Ville}}" id="mfVilleNom" disabled>
@@ -168,7 +168,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
                   </div>
               </div>
 
-              <div id="portEq" class="form-group" style="display:none">
+              <div id="portEq" class="form-group vigilancemeteoField" style="display:none">
     <div class="form-group">
                   <label class="col-sm-3 control-label">{{Port}}</label>
                   <div class="col-sm-7">
@@ -199,7 +199,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
                   </div>
               </div>
 
-              <div id="stationEq" class="form-group" style="display:none">
+              <div id="stationEq" class="form-group vigilancemeteoField" style="display:none">
     <div class="form-group">
                   <label class="col-sm-3 control-label">{{Station}}</label>
                   <div class="col-sm-7">
@@ -214,7 +214,7 @@ $eqLogics = eqLogic::byType($plugin->getId());
     </div>
   </div>
 
-              <div id="geolocEq" class="form-group" style="display:none">
+              <div id="geolocEq" class="form-group vigilancemeteoField" style="display:none">
                   <label class="col-sm-3 control-label">{{Localisation à utiliser}}</label>
                   <div class="col-sm-7">
                       <select class="form-control eqLogicAttr configuration" id="geoloc" data-l1key="configuration" data-l2key="geoloc">
@@ -240,33 +240,20 @@ $eqLogics = eqLogic::byType($plugin->getId());
                   </div>
               </div>
 
-              <div id="pollenEq" class="form-group" style="display:none">
+              <div id="pollenEq" class="form-group vigilancemeteoField" style="display:none">
                 <label class="col-sm-3 control-label"></label>
                 <div class="col-sm-7">
                   <label class="checkbox-inline"><input type="checkbox" class="eqLogicAttr" data-l1key="configuration" data-l2key="displayNullPollen" checked/>{{Afficher les pollens niveau 0}}</label>
                 </div>
               </div>
 
-              <div id="breezeEq" class="form-group" style="display:none">
-                  <label class="col-sm-3 control-label">{{Clef}} <a href='http://aqicn.org/api/'>AQICN</a></label>
+              <div id="breezeEq" class="form-group vigilancemeteoField" style="display:none">
+                  <label class="col-sm-3 control-label">{{Clef}} <a href='https://aqicn.org/api/' target='_blank' rel='noopener'>AQICN</a></label>
                   <div class="col-sm-7">
-                      <input type="text" class="eqLogicAttr configuration form-control" data-l1key="configuration" data-l2key="aqicn" placeholder="exemple 122"/>
+                      <input type="text" class="eqLogicAttr configuration form-control" data-l1key="configuration" data-l2key="aqicn" placeholder="{{Clef API}}"/>
                   </div>
               </div>
 
-              <div id="surfEq" class="form-group" style="display:none">
-                  <label class="col-sm-3 control-label">{{ID Spot}}</label>
-                  <div class="col-sm-7">
-                      <input type="text" class="eqLogicAttr configuration form-control" data-l1key="configuration" data-l2key="surf" placeholder="exemple 1"/>
-                  </div>
-              </div>
-
-              <div id="mswEq" class="form-group" style="display:none">
-                  <label class="col-sm-3 control-label">{{Clef}} <a href='http://magicseaweed.com/developer/api'>Magicseaweed</a></label>
-                  <div class="col-sm-7">
-                      <input type="text" class="eqLogicAttr configuration form-control" data-l1key="configuration" data-l2key="magicseaweed" placeholder="clef API"/>
-                  </div>
-              </div>
       </div>
           </fieldset>
         </form>
