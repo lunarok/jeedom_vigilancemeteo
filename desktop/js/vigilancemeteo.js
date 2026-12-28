@@ -28,7 +28,7 @@ var vigilancemeteoFields = {
   plage: ['geolocEq'],
   surf: ['geolocEq'],
   air: ['geolocEq', 'breezeEq'],
-  pollen: ['pollenEq', 'pollenClosed'],
+  pollen: ['geolocEq', 'pollenEq', 'pollenNote'],
   gdacs: []
 };
 

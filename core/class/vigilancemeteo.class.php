@@ -59,6 +59,20 @@ class vigilancemeteo extends eqLogic {
     'brown' => array('#7E0023', 'Dangereux', 'white'),
   );
 
+  // Indice pollen d'Atmo France et des associations agréées de surveillance de la qualité de l'air, licence ODbL
+  // https://www.data.gouv.fr/datasets/indice-pollen
+  const POLLEN_URL = 'https://data.atmo-france.org/geoserver/ind_pol/ows';
+  const GEO_URL = 'https://geo.api.gouv.fr/communes';
+  const POLLEN_FIELDS = array(
+    'general' => 'code_qual',
+    'pollen3' => 'code_aul', // aulne
+    'pollen8' => 'code_boul', // bouleau
+    'pollen11' => 'code_oliv', // olivier
+    'pollen15' => 'code_gram', // graminées
+    'pollen18' => 'code_arm', // armoise
+    'pollen19' => 'code_ambr', // ambroisie
+  );
+
   const GDACS_TYPES = array('EQ', 'TC', 'FL', 'VO', 'DR');
 
   public static $_widgetPossibility = array('custom' => true);
@@ -555,12 +569,99 @@ class vigilancemeteo extends eqLogic {
 
   /* ---------- Autres sources ---------- */
 
+  /**
+  * Code INSEE de la commune de la localisation choisie, gardé en cache
+  *
+  * @return string|null vide si aucune commune française, null si la localisation ou le service manque
+  */
+  private function getInseeCode() {
+    $coordinates = $this->getCoordinates();
+    if ($coordinates === null) {
+      log::add(__CLASS__, 'warning', 'Pollens [' . $this->getName() . '] : latitude et longitude absentes de la localisation choisie');
+      return null;
+    }
+    $key = $coordinates['lat'] . ',' . $coordinates['lon'];
+    $cache = $this->getCache('insee');
+    if (is_array($cache) && isset($cache['key']) && $cache['key'] == $key) {
+      return $cache['code'];
+    }
+    $data = self::fetchJson(self::GEO_URL . '?' . http_build_query($coordinates + array('fields' => 'code')));
+    if ($data === null) {
+      return null;
+    }
+    $code = isset($data[0]['code']) ? $data[0]['code'] : '';
+    if ($code != '') {
+      $this->setCache('insee', array('key' => $key, 'code' => $code));
+    }
+    return $code;
+  }
+
+  /**
+  * Niveau du plugin pour une classe de l'indice pollen d'Atmo France
+  *
+  * L'échelle 0 à 3 de pollens.fr est gardée, les scénarios existants l'utilisent.
+  * Atmo France : 0 indisponible, 1 très faible, 2 faible, 3 modéré, 4 élevé (seuil d'alerte), 5 très élevé, 6 extrêmement élevé
+  *
+  * @return int -1 si inconnu
+  */
+  public static function pollenLevel($_class) {
+    $class = is_numeric($_class) ? intval($_class) : 0;
+    return ($class < 1 || $class > 6) ? -1 : min($class - 1, 3);
+  }
+
+  /**
+  * Niveaux du jour demandé dans la réponse d'Atmo France
+  *
+  * @param array $_data réponse GeoJSON
+  * @param string $_date Y-m-d
+  * @return array|null logicalId => niveau, null si le jour est absent
+  */
+  public static function extractPollen($_data, $_date) {
+    foreach (isset($_data['features']) ? $_data['features'] : array() as $feature) {
+      $properties = isset($feature['properties']) ? $feature['properties'] : array();
+      if (!isset($properties['date_ech']) || substr($properties['date_ech'], 0, 10) != $_date) {
+        continue;
+      }
+      $levels = array();
+      foreach (self::POLLEN_FIELDS as $logicalId => $field) {
+        $levels[$logicalId] = self::pollenLevel(isset($properties[$field]) ? $properties[$field] : 0);
+      }
+      return $levels;
+    }
+    return null;
+  }
+
+  /**
+  * Indice pollen d'Atmo France (données ouvertes, sans clé). En cas de panne, les derniers niveaux sont gardés.
+  */
   public function getPollen() {
-    // pollens.fr a fermé et Météo-France ne diffuse pas de données polliniques : niveaux inconnus
-    log::add(__CLASS__, 'debug', 'Pollens : la source pollens.fr a fermé, aucune donnée');
-    $this->checkAndUpdateCmd('general', -1);
+    $code = $this->getInseeCode();
+    if ($code === null) {
+      return;
+    }
+    $levels = null;
+    if (preg_match('/^[0-9][0-9AB][0-9]{3}$/', $code)) {
+      $data = self::fetchJson(self::POLLEN_URL . '?' . http_build_query(array(
+        'service' => 'WFS',
+        'version' => '2.0.0',
+        'request' => 'GetFeature',
+        'typeNames' => 'ind_pol:ind_pol',
+        'outputFormat' => 'application/json',
+        'CQL_FILTER' => "code_zone='" . $code . "'",
+      )));
+      if ($data === null) {
+        return;
+      }
+      $levels = self::extractPollen($data, date('Y-m-d'));
+    }
+    if ($levels === null) {
+      log::add(__CLASS__, 'info', 'Pollens [' . $this->getName() . '] : pas d\'indice aujourd\'hui pour la commune ' . $code);
+      $levels = array();
+    }
+    // Les espèces que l'indice ne couvre pas restent inconnues
+    $this->checkAndUpdateCmd('general', isset($levels['general']) ? $levels['general'] : -1);
     for ($i = 1; $i < 20; $i++) {
-      $this->checkAndUpdateCmd('pollen' . $i, -1);
+      $this->checkAndUpdateCmd('pollen' . $i, isset($levels['pollen' . $i]) ? $levels['pollen' . $i] : -1);
     }
   }
 
