@@ -135,10 +135,24 @@ $eqLogics = eqLogic::byType($plugin->getId());
                           <option value="surf">{{Surf}}</option>
                           <option value="plage">{{Météo des Plages}}</option>
                           <option value="air">{{Qualité d'Air}}</option>
-                          <option value="pollen">{{Index Pollens}}</option>
+                          <option value="pollen">{{Index Pollens (source fermée)}}</option>
                           <option value="gdacs">{{Alertes Globales}}</option>
                       </select>
                   </div>
+              </div>
+
+              <div id="meteofranceNote" class="form-group" style="display:none">
+                <label class="col-sm-3 control-label"></label>
+                <div class="col-sm-7">
+                  <div class="alert alert-info">{{Les données viennent du service non officiel de l'application Météo-France, qui peut changer sans préavis. Pour une vigilance plus fiable, utilisez le plugin Météo France, qui peut interroger l'API officielle.}}</div>
+                </div>
+              </div>
+
+              <div id="pollenClosed" class="form-group" style="display:none">
+                <label class="col-sm-3 control-label"></label>
+                <div class="col-sm-7">
+                  <div class="alert alert-warning">{{La source pollens.fr a fermé et Météo-France ne diffuse pas de données polliniques : cet équipement n'est plus mis à jour.}}</div>
+                </div>
               </div>
 
               <div id="villeEq" class="form-group" style="display:none">
