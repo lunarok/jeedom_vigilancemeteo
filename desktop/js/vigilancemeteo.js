@@ -91,6 +91,8 @@ $('#btnSearchCity').on('click', function () {
 
 $('#typeEq').change(function(){
   var text = $("#typeEq").val();
+  $('#pollenClosed').toggle(text == 'pollen');
+  $('#meteofranceNote').toggle(text == 'vigilance');
   if ((text == 'vigilance') || (text == 'seisme') || (text == 'plage')) {
     $('#portEq').hide();
     $('#villeEq').hide();
@@ -145,9 +147,9 @@ $('#typeEq').change(function(){
       $('#portEq').hide();
       $('#villeEq').hide();
       $('#stationEq').hide();
-      $('#geolocEq').hide();
-      $('#surfEq').show();
-      $('#mswEq').show();
+      $('#geolocEq').show();
+      $('#surfEq').hide();
+      $('#mswEq').hide();
     $('#pollenEq').hide();
       $('#breezeEq').hide();
   }

@@ -27,12 +27,11 @@ try {
     if (init('action') == 'searchCity') {
     	$city = init('city');
     	log::add('vigilancemeteo', 'debug', 'Ajax: searchCity - city = ' . $city);
-    	$res = file_get_contents("http://www.meteofrance.com/mf3-rpc-portlet/rest/lieu/facet/pluie/search/" . $city);
-		if($res){
-			ajax::success($res);
-		}else{
+    	$res = vigilancemeteo::searchCity($city);
+		if ($res === null) {
 			throw new Exception("Impossible d'obtenir le résultat de la recherche");
 		}
+		ajax::success(json_encode($res));
     }
 
     if (init('action') == 'getVigilancemeteo') {
