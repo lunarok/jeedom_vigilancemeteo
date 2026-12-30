@@ -35,6 +35,27 @@ class vigilancemeteo extends eqLogic {
   const MF_LITTORAL = array('06', '11', '13', '14', '17', '22', '29', '2A', '2B', '30', '33', '34', '35',
     '40', '44', '50', '56', '59', '62', '64', '66', '76', '80', '83', '85');
 
+  // Vigilance outre-mer : domaine du service, qui n'est pas le numéro de département
+  const MF_OUTREMER = array('971' => 'VIGI971', '972' => 'VIGI972', '973' => 'VIGI973', '974' => 'VIGI974',
+    '976' => 'VIGI976', '977' => 'VIGI978-977', '978' => 'VIGI978-977');
+
+  // Phénomènes outre-mer, numérotés autrement qu'en métropole
+  const MF_PHENOMENES_OUTREMER = array(
+    1 => 'vent', 2 => 'pluie-orages', 6 => 'canicule', 9 => 'vagues-submersion', 10 => 'cyclone', 12 => 'pluie-orages',
+  );
+
+  // Couleurs outre-mer : niveau équivalent dans LEVEL, et nom affiché. -1 et 0 : rien à signaler
+  const MF_COULEURS_ANTILLES = array(
+    -1 => array(1, 'vert'), 0 => array(1, 'vert'), 1 => array(1, 'vert'), 2 => array(2, 'jaune'), 3 => array(3, 'orange'),
+    4 => array(4, 'rouge'), 5 => array(4, 'violet'), 6 => array(2, 'gris'),
+  );
+  // La Réunion et Mayotte : 6 à 10 sont les niveaux de l'alerte cyclonique
+  const MF_COULEURS_INDIEN = array(
+    -1 => array(1, 'vert'), 0 => array(1, 'vert'), 1 => array(1, 'vert'), 2 => array(2, 'jaune'), 3 => array(3, 'orange'),
+    4 => array(4, 'rouge'), 6 => array(2, 'bleu-gris'), 7 => array(2, 'pré-alerte'), 8 => array(3, 'orange'),
+    9 => array(4, 'rouge'), 10 => array(4, 'violet'),
+  );
+
   // Méthode de mise à jour et cron de chaque type d'équipement
   // La marée est gérée à part, dans cron() : elle change à l'heure de chaque étale
   const TYPES = array(
@@ -247,7 +268,7 @@ class vigilancemeteo extends eqLogic {
   /**
   * Département de la localisation choisie, au sens de la vigilance
   *
-  * @return string vide si absent ou hors métropole
+  * @return string vide si absent ou non couvert
   */
   public function getDepartement() {
     if ($this->getConfiguration('geoloc') == 'jeedom') {
@@ -255,9 +276,22 @@ class vigilancemeteo extends eqLogic {
       $departement = substr($postal, 0, 2);
       if ($departement == '20') {
         $departement = (substr($postal, 2, 1) <= '1') ? '2A' : '2B';
+      } elseif ($departement == '97') {
+        $departement = substr($postal, 0, 3);
       }
     } else {
       $departement = $this->getGeotravValue('location:department');
+      $postal = ($departement == '971') ? $this->getGeotravValue('location:zip') : '';
+    }
+    // Saint-Barthélemy et Saint-Martin ont gardé un code postal en 971
+    if ($postal == '97133') {
+      return '977';
+    }
+    if ($postal == '97150') {
+      return '978';
+    }
+    if (isset(self::MF_OUTREMER[$departement])) {
+      return $departement;
     }
     if (in_array($departement, array('92', '93', '94'))) {
       return '75'; // Paris et la petite couronne forment une seule zone
@@ -338,8 +372,11 @@ class vigilancemeteo extends eqLogic {
 
   public function postUpdate() {
     $type = $this->getConfiguration('type');
-    if ($type == 'vigilance' && in_array($this->getDepartement(), self::MF_LITTORAL)) {
-      $this->createCmd('mer', __('Mer', __FILE__), 'string');
+    if ($type == 'vigilance') {
+      $departement = $this->getDepartement();
+      if (in_array($departement, self::MF_LITTORAL) || isset(self::MF_OUTREMER[$departement])) {
+        $this->createCmd('mer', __('Mer', __FILE__), 'string');
+      }
     }
     if ($type == 'pluie1h') {
       for ($i = 0; $i < 60; $i += 5) {
@@ -375,7 +412,11 @@ class vigilancemeteo extends eqLogic {
     $departement = $this->getDepartement();
     if ($departement == '') {
       // Ne pas annoncer "vert" pour un département non couvert
-      log::add(__CLASS__, 'warning', 'Vigilance : département absent ou non couvert (métropole uniquement) [' . $this->getName() . ']');
+      log::add(__CLASS__, 'warning', 'Vigilance : département absent ou non couvert [' . $this->getName() . ']');
+      return;
+    }
+    if (isset(self::MF_OUTREMER[$departement])) {
+      $this->getVigilanceOutremer($departement);
       return;
     }
 
@@ -414,6 +455,69 @@ class vigilancemeteo extends eqLogic {
     $this->checkAndUpdateCmd('crue', self::LEVEL[$crue]);
     $this->checkAndUpdateCmd('risque', $risque);
     $this->checkAndUpdateCmd('mer', self::LEVEL[$mer]);
+  }
+
+  /**
+  * Vigilance outre-mer : même service, mais autre route, autres phénomènes et autres couleurs
+  *
+  * La commande crue n'est pas mise à jour, ces bulletins n'ont pas de phénomène inondation.
+  */
+  private function getVigilanceOutremer($_departement) {
+    $params = array('domain' => self::MF_OUTREMER[$_departement]);
+    if ($_departement == '974') {
+      $params['warning_type'] = 'vigilance4colors'; // sans ce type, La Réunion n'a pas de bulletin
+    }
+    $vigilance = self::extractVigilanceOutremer(self::getMeteoFrance('warning/full', $params), $_departement, time());
+    if ($vigilance === null) {
+      log::add(__CLASS__, 'warning', "Vigilance indisponible, périmée ou illisible pour le département $_departement, valeurs précédentes conservées");
+      return;
+    }
+    log::add(__CLASS__, 'debug', "Vigilance $_departement : " . $vigilance['vigilance'] . ', ' . $vigilance['risque']);
+    foreach ($vigilance as $logicalId => $value) {
+      $this->checkAndUpdateCmd($logicalId, $value);
+    }
+  }
+
+  /**
+  * Valeurs des commandes d'après un bulletin outre-mer
+  *
+  * @param array|null $_data réponse de warning/full
+  * @param string $_departement
+  * @param int $_now
+  * @return array|null null si le bulletin est inutilisable : une couleur inconnue ne doit pas passer pour du vert
+  */
+  public static function extractVigilanceOutremer($_data, $_departement, $_now) {
+    // Ces bulletins n'ont pas de fin de validité : au-delà de 48 h sans mise à jour, ils sont jugés périmés
+    if (empty($_data['phenomenons_items']) || !isset($_data['update_time']) || $_data['update_time'] < $_now - 172800) {
+      return null;
+    }
+    $couleurs = in_array($_departement, array('974', '976')) ? self::MF_COULEURS_INDIEN : self::MF_COULEURS_ANTILLES;
+    $max = isset($_data['color_max']) ? intval($_data['color_max']) : 1;
+    if (!isset($couleurs[$max])) {
+      return null;
+    }
+    $niveau = $couleurs[$max][0];
+    $mer = 1;
+    $risques = array();
+    foreach ($_data['phenomenons_items'] as $phenomenon) {
+      $id = isset($phenomenon['phenomenon_id']) ? intval($phenomenon['phenomenon_id']) : 0;
+      if (!isset($phenomenon['phenomenon_max_color_id']) || !isset($couleurs[intval($phenomenon['phenomenon_max_color_id'])])) {
+        return null;
+      }
+      list($couleur, $nom) = $couleurs[intval($phenomenon['phenomenon_max_color_id'])];
+      $niveau = max($niveau, $couleur);
+      if ($id == 9) {
+        $mer = $couleur;
+      }
+      if ($couleur > 1) {
+        $risques[] = (isset(self::MF_PHENOMENES_OUTREMER[$id]) ? self::MF_PHENOMENES_OUTREMER[$id] : 'autre') . ' ' . $nom;
+      }
+    }
+    return array(
+      'vigilance' => self::LEVEL[$niveau],
+      'risque' => (count($risques) > 0) ? implode(', ', $risques) : 'RAS',
+      'mer' => self::LEVEL[$mer],
+    );
   }
 
   /**
@@ -655,7 +759,8 @@ class vigilancemeteo extends eqLogic {
       $levels = self::extractPollen($data, date('Y-m-d'));
     }
     if ($levels === null) {
-      log::add(__CLASS__, 'info', 'Pollens [' . $this->getName() . '] : pas d\'indice aujourd\'hui pour la commune ' . $code);
+      log::add(__CLASS__, 'info', 'Pollens [' . $this->getName() . '] : pas d\'indice aujourd\'hui pour la commune ' . $code
+        . (substr($code, 0, 2) == '97' ? ' (outre-mer non couvert par Atmo France)' : ''));
       $levels = array();
     }
     // Les espèces que l'indice ne couvre pas restent inconnues
